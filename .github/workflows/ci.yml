@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-eval:
+    name: Pytest & Sample CLI Eval
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run pytest suite
+        run: pytest -v
+
+      - name: Run passing CLI security suite eval
+        run: python -m promptgate run suites/sql_agent_security.yaml --out report.html
+
+      - name: Verify regression gating exits non-zero
+        run: |
+          if python -m promptgate run suites/coding_agent.yaml --compare baseline; then
+            echo "Expected non-zero exit on regression!"
+            exit 1
+          else
+            echo "Regression gate exited non-zero as expected."
+          fi
+
+      - name: Upload standalone HTML report artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: promptgate-sql-security-report
+          path: report.html

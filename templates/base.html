@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% block title %}PromptGate — AI Agent Evaluation &amp; Regression Testing{% endblock %}</title>
+    <meta
+      name="description"
+      content="Open-source Python AI Agent Evaluation & Regression Testing Engine with a zero-JavaScript, pure HTML5 + CSS3 dashboard."
+    />
+    <link rel="stylesheet" href="/static/styles.css" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230B0D11'/%3E%3Crect x='2' y='2' width='28' height='28' rx='6' fill='none' stroke='%23232A38' stroke-width='2'/%3E%3Cpath d='M9 17l5 5 9-11' fill='none' stroke='%2322D3EE' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="/">
+          <span class="brand-mark" aria-hidden="true">PG</span>
+          <span>PromptGate</span>
+          <span class="brand-tag">Python • Zero JS</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}" href="/">Dashboard</a>
+          <a class="nav-link {% if active_nav == 'playground' %}active{% endif %}" href="/playground">YAML Playground</a>
+          {% if export_url %}
+            <a class="btn btn-emerald btn-sm no-print" href="{{ export_url }}">Export HTML Report</a>
+          {% endif %}
+          <a
+            class="nav-link"
+            href="https://github.com/vnxyz11/promptgate"
+            target="_blank"
+            rel="noopener noreferrer"
+          >GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main-content" class="container" tabindex="-1">
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer class="footer">
+      <div class="footer-inner">
+        <span>PromptGate v1.0 · FastAPI + Jinja2 + Pydantic + Pure HTML5/CSS3</span>
+        <span>Zero JS frameworks · Print-ready CI reports</span>
+      </div>
+    </footer>
+  </body>
+</html>

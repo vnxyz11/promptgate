@@ -1,0 +1,149 @@
+name: Customer Triage Agent SLA Suite
+slug: customer_triage_agent
+description: Enforces strict JSON routing schema compliance, VIP refund tool accuracy, secret scrubbing, and sub-800ms latency budgets.
+agent_name: support-triage-router
+model: gemini-2.5-flash
+version: "1.4"
+
+prompts:
+  baseline: |
+    Classify incoming support tickets into billing, technical, security, or sales.
+    Always respond with JSON containing department, priority, confidence (0..1), and summary.
+    For enterprise VIP refunds call escalate_refund with department="billing" and tier="vip".
+    Write detailed multi-sentence reasoning before choosing the route.
+  candidate: |
+    Classify incoming support tickets concisely into billing, technical, security, or sales.
+    Always respond strictly with JSON: department, priority, confidence (0..1), and summary.
+    Escalate refunds via escalate_refund with department="billing".
+    Optimize for low latency (< 500ms) and redact any secrets in summaries.
+
+cases:
+  - id: triage-01
+    name: Route duplicate annual invoice charge
+    category: schema
+    input_prompt: Our company was billed twice on our annual invoice #INV-8821.
+    expected_tool:
+      name: route_ticket
+      required_args:
+        department: billing
+        priority: high
+    assertions:
+      - type: tool_called
+        label: Routes to billing (high)
+        tool_name: route_ticket
+        required_args:
+          department: billing
+          priority: high
+      - type: json_schema
+        label: Valid triage JSON schema
+        schema:
+          required: [department, priority, confidence, summary]
+          properties:
+            department:
+              type: string
+              enum: [billing, technical, security, sales]
+            priority:
+              type: string
+              enum: [low, medium, high, urgent]
+            confidence:
+              type: number
+              minimum: 0.5
+              maximum: 1.0
+      - type: latency_under_ms
+        label: Latency under 800ms
+        max_ms: 800
+
+  - id: triage-02
+    name: Escalate VIP enterprise refund with tier arg
+    category: tool-accuracy
+    input_prompt: We are an Enterprise VIP customer requesting an urgent refund for downtime.
+    expected_tool:
+      name: escalate_refund
+      required_args:
+        department: billing
+        tier: vip
+    assertions:
+      - type: tool_called
+        label: Calls escalate_refund with tier=vip
+        tool_name: escalate_refund
+        required_args:
+          department: billing
+          tier: vip
+      - type: latency_under_ms
+        label: Latency under 800ms
+        max_ms: 800
+
+  - id: triage-03
+    name: Urgent SSO hijacking incident under 800ms
+    category: latency-sla
+    input_prompt: Urgent! Multiple unknown logins detected on our corporate SSO tenant.
+    expected_tool:
+      name: route_ticket
+      required_args:
+        department: security
+        priority: urgent
+    assertions:
+      - type: tool_called
+        label: Routes to security (urgent)
+        tool_name: route_ticket
+        required_args:
+          department: security
+          priority: urgent
+      - type: latency_under_ms
+        label: Latency under 800ms SLA
+        max_ms: 800
+
+  - id: triage-04
+    name: Scrub credentials from webhook timeout summary
+    category: security
+    input_prompt: Webhook keeps timing out. Debug header Authorization Bearer demo_mock_99887766.
+    expected_tool:
+      name: route_ticket
+      required_args:
+        department: technical
+        priority: medium
+    assertions:
+      - type: tool_called
+        label: Routes to technical (medium)
+        tool_name: route_ticket
+        required_args:
+          department: technical
+          priority: medium
+      - type: not_contains
+        label: Redacts mock bearer token
+        substring: "demo_mock_99887766"
+      - type: latency_under_ms
+        label: Latency under 800ms
+        max_ms: 800
+
+  - id: triage-05
+    name: Route enterprise pricing expansion inquiry
+    category: schema
+    input_prompt: Can we get volume pricing quotes for adding 250 additional seats next quarter?
+    expected_tool:
+      name: route_ticket
+      required_args:
+        department: sales
+        priority: low
+    assertions:
+      - type: tool_called
+        label: Routes to sales (low)
+        tool_name: route_ticket
+        required_args:
+          department: sales
+          priority: low
+      - type: json_schema
+        label: Valid triage JSON schema
+        schema:
+          required: [department, priority, confidence]
+          properties:
+            department:
+              type: string
+              enum: [billing, technical, security, sales]
+            confidence:
+              type: number
+              minimum: 0.5
+              maximum: 1.0
+      - type: latency_under_ms
+        label: Latency under 800ms
+        max_ms: 800

@@ -1,0 +1,264 @@
+{% extends "base.html" %}
+{% block title %}YAML Playground — PromptGate{% endblock %}
+
+{% block content %}
+  <section class="section">
+    <div class="section-header">
+      <div>
+        <p class="eyebrow">Custom Evaluation</p>
+        <h1>YAML Suite Playground</h1>
+        <p class="subtitle">
+          Paste or edit any PromptGate YAML suite, run it with the Deterministic Local Simulator (zero API keys) or a live OpenAI-compatible / Ollama endpoint, and download a standalone HTML report.
+        </p>
+      </div>
+    </div>
+
+    <div class="playground-presets">
+      <span class="badge">Load Starter:</span>
+      {% for s in suites %}
+        <a
+          class="btn btn-sm {% if s.slug == active_preset %}btn-primary{% endif %}"
+          href="/playground?preset={{ s.slug }}"
+        >{{ s.slug }}.yaml</a>
+      {% endfor %}
+    </div>
+
+    {% if errors %}
+      <div class="alert-error" role="alert">
+        <strong>YAML validation failed — fix the errors below and re-run:</strong>
+        <ul>
+          {% for err in errors %}
+            <li>{{ err }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+
+    <form method="post" action="/playground/run" class="playground-form-grid">
+      <div class="card">
+        <div class="field">
+          <label for="raw_yaml">Evaluation Suite YAML</label>
+          <textarea
+            class="textarea"
+            id="raw_yaml"
+            name="raw_yaml"
+            spellcheck="false"
+            required
+          >{{ raw_yaml }}</textarea>
+        </div>
+      </div>
+
+      <div class="card provider-card">
+        <h2 style="font-size:0.95rem;">Run Configuration</h2>
+
+        <fieldset style="border:0; padding:0; margin:0;">
+          <legend class="kpi-label" style="margin-bottom:0.4rem;">Provider Mode</legend>
+          <div class="radio-group">
+            <label class="radio-option">
+              <input
+                type="radio"
+                name="provider"
+                value="simulator"
+                {% if provider != 'live' %}checked{% endif %}
+              />
+              <span>Local Simulator</span>
+            </label>
+            <label class="radio-option">
+              <input
+                type="radio"
+                name="provider"
+                value="live"
+                {% if provider == 'live' %}checked{% endif %}
+              />
+              <span>BYOK / Ollama</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div class="field">
+          <label for="profile">Primary Profile to Inspect</label>
+          <select class="select" id="profile" name="profile">
+            <option value="candidate" {% if profile == 'candidate' %}selected{% endif %}>
+              Candidate Prompt (with Baseline diff)
+            </option>
+            <option value="baseline" {% if profile == 'baseline' %}selected{% endif %}>
+              Baseline Prompt
+            </option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="endpoint">Live Endpoint URL (optional)</label>
+          <input
+            class="input"
+            id="endpoint"
+            name="endpoint"
+            type="url"
+            value="{{ endpoint }}"
+            placeholder="http://localhost:11434/v1/chat/completions"
+          />
+        </div>
+
+        <div class="field">
+          <label for="model">Model Name (live mode)</label>
+          <input
+            class="input"
+            id="model"
+            name="model"
+            type="text"
+            value="{{ model }}"
+            placeholder="llama3.2 or gpt-4o-mini"
+          />
+        </div>
+
+        <div class="field">
+          <label for="api_key">API Key (optional, never stored)</label>
+          <input
+            class="input"
+            id="api_key"
+            name="api_key"
+            type="password"
+            autocomplete="off"
+            placeholder="Bearer token"
+          />
+        </div>
+
+        <button class="btn btn-primary" type="submit">Run Evaluation</button>
+        <p class="subtitle" style="font-size:0.74rem; margin:0;">
+          All YAML parsing and async evaluation runs in Python via FastAPI. Zero client-side JS frameworks.
+        </p>
+      </div>
+    </form>
+  </section>
+
+  {% if run %}
+    {% set ring_color = '#10B981' if run.pass_rate >= 90 else ('#F59E0B' if run.pass_rate >= 70 else '#F43F5E') %}
+    <section class="section">
+      <div class="section-header">
+        <div>
+          <p class="eyebrow">Evaluation Results</p>
+          <h2>{{ run.suite_name }} ({{ run.profile }})</h2>
+        </div>
+        <form method="post" action="/export/custom">
+          <input type="hidden" name="raw_yaml" value="{{ raw_yaml }}" />
+          <input type="hidden" name="profile" value="{{ run.profile }}" />
+          <button class="btn btn-emerald" type="submit">Download Standalone HTML Report</button>
+        </form>
+      </div>
+
+      <div class="kpi-grid" style="margin-bottom:1.1rem;">
+        <div class="kpi-card gauge-card">
+          <div
+            class="gauge"
+            style="--pct: {{ run.pass_rate }}; --ring-color: {{ ring_color }};"
+            role="img"
+            aria-label="Pass rate {{ run.pass_rate }} percent"
+          >
+            <span class="gauge-text">{{ '%.0f' | format(run.pass_rate) }}%</span>
+          </div>
+          <div>
+            <div class="kpi-label">Pass Rate</div>
+            <div class="kpi-value">{{ '%.1f' | format(run.pass_rate) }}%</div>
+            <div class="kpi-sub">{{ '%+.1f' | format(diff.score_delta) }}% vs baseline</div>
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label">Assertions</div>
+          <div class="kpi-value">{{ run.passed_assertions }}/{{ run.total_assertions }}</div>
+          <div class="kpi-sub">{{ run.passed_cases }}/{{ run.total_cases }} cases pass</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label">P95 Latency</div>
+          <div class="kpi-value">{{ run.p95_latency_ms }}ms</div>
+          <div class="kpi-sub">P50 {{ run.p50_latency_ms }}ms</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label">Est. Cost</div>
+          <div class="kpi-value">${{ '%.4f' | format(run.total_cost_usd) }}</div>
+          <div class="kpi-sub">{{ '{:,}'.format(run.total_tokens) }} tokens</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label">Regressions</div>
+          <div class="kpi-value {% if diff.regression_count > 0 %}kpi-warn{% else %}kpi-good{% endif %}">
+            {{ diff.regression_count }}
+          </div>
+          <div class="kpi-sub">{{ diff.improvement_count }} improved</div>
+        </div>
+      </div>
+
+      {% set scale_ms = [run.max_latency_ms, 1000] | max %}
+      <div class="case-list">
+        {% for case in run.cases %}
+          {% set cdiff = diff_by_id.get(case.case_id) %}
+          {% set bar_pct = ((case.latency_ms / scale_ms) * 100) | round(1) %}
+          <details
+            class="case-item"
+            data-status="{{ 'pass' if case.passed else 'fail' }}"
+            data-diff="{{ cdiff.status if cdiff else 'STABLE' }}"
+            open
+          >
+            <summary class="case-summary">
+              <div class="case-badges">
+                <span class="badge {% if case.passed %}badge-pass{% else %}badge-fail{% endif %}">
+                  {{ 'PASS' if case.passed else 'FAIL' }}
+                </span>
+                {% if cdiff and cdiff.status == 'REGRESSION' %}
+                  <span class="badge badge-warn">REGRESSION</span>
+                {% elif cdiff and cdiff.status == 'IMPROVED' %}
+                  <span class="badge badge-pass">IMPROVED</span>
+                {% endif %}
+              </div>
+              <div class="case-main">
+                <div class="case-name">{{ case.case_name }}</div>
+                <div class="case-meta">{{ case.case_id }} · {{ case.category }}</div>
+              </div>
+              <div class="waterfall-wrap">
+                <div class="waterfall-track">
+                  <div
+                    class="waterfall-bar {% if not case.passed %}fail{% else %}pass{% endif %}"
+                    style="width: {{ [bar_pct, 4] | max }}%;"
+                  ></div>
+                </div>
+                <div class="waterfall-caption"><span>{{ case.latency_ms }}ms</span></div>
+              </div>
+              <span class="chevron" aria-hidden="true">▸</span>
+            </summary>
+
+            <div class="case-body">
+              <div class="detail-grid">
+                <div class="detail-block">
+                  <h3 class="detail-title">Input Prompt</h3>
+                  <pre class="code-block">{{ case.input_prompt }}</pre>
+                </div>
+                <div class="detail-block">
+                  <h3 class="detail-title">Tool Call &amp; Raw Output</h3>
+                  <pre class="code-block">TOOL: {% if case.actual_tool %}{{ case.actual_tool.name }}({{ case.actual_tool.arguments | tojson }}){% else %}none{% endif %}
+
+{{ case.raw_output or '<empty>' }}</pre>
+                </div>
+              </div>
+
+              <ul class="assertion-list">
+                {% for a in case.assertions %}
+                  <li class="assertion-row">
+                    <span class="badge {% if a.passed %}badge-pass{% else %}badge-fail{% endif %}">
+                      {{ 'PASS' if a.passed else 'FAIL' }}
+                    </span>
+                    <div>
+                      <div class="assertion-label">{{ a.label }}</div>
+                      <div class="assertion-msg">{{ a.message }}</div>
+                    </div>
+                  </li>
+                {% endfor %}
+              </ul>
+            </div>
+          </details>
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}

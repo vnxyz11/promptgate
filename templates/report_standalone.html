@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PromptGate Report — {{ run.suite_name }} ({{ run.profile }})</title>
+    <style>{{ embedded_css | safe }}</style>
+  </head>
+  <body>
+    <main class="container">
+      <section class="section">
+        <div class="section-header">
+          <div>
+            <p class="eyebrow">PromptGate Standalone HTML Report</p>
+            <h1>{{ run.suite_name }}</h1>
+            <p class="subtitle">
+              Agent: <strong class="mono">{{ run.agent_name }}</strong> ·
+              Model: <strong class="mono">{{ run.model }}</strong> ·
+              Profile: <strong class="mono">{{ run.profile }}</strong> ·
+              Provider: <strong class="mono">{{ run.provider }}</strong> ·
+              Generated: <span class="mono">{{ run.created_at }}</span>
+            </p>
+          </div>
+          {% if diff and diff.has_regressions %}
+            <span class="badge badge-warn">GATE BLOCKED ({{ diff.regression_count }} regression)</span>
+          {% elif run.failed_cases > 0 %}
+            <span class="badge badge-fail">GATE BLOCKED ({{ run.failed_cases }} failed)</span>
+          {% else %}
+            <span class="badge badge-pass">GATE PASSED</span>
+          {% endif %}
+        </div>
+
+        {% set ring_color = '#10B981' if run.pass_rate >= 90 else ('#F59E0B' if run.pass_rate >= 70 else '#F43F5E') %}
+        <div class="kpi-grid">
+          <div class="kpi-card gauge-card">
+            <div class="gauge" style="--pct: {{ run.pass_rate }}; --ring-color: {{ ring_color }};">
+              <span class="gauge-text">{{ '%.0f' | format(run.pass_rate) }}%</span>
+            </div>
+            <div>
+              <div class="kpi-label">Pass Rate</div>
+              <div class="kpi-value">{{ '%.1f' | format(run.pass_rate) }}%</div>
+              {% if diff %}
+                <div class="kpi-sub">{{ '%+.1f' | format(diff.score_delta) }}% vs baseline</div>
+              {% endif %}
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">Assertions</div>
+            <div class="kpi-value">{{ run.passed_assertions }}/{{ run.total_assertions }}</div>
+            <div class="kpi-sub">{{ run.passed_cases }}/{{ run.total_cases }} cases passing</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">P95 Latency</div>
+            <div class="kpi-value">{{ run.p95_latency_ms }}ms</div>
+            <div class="kpi-sub">P50 {{ run.p50_latency_ms }}ms</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">Est. Cost</div>
+            <div class="kpi-value">${{ '%.4f' | format(run.total_cost_usd) }}</div>
+            <div class="kpi-sub">{{ '{:,}'.format(run.total_tokens) }} tokens</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">Regressions</div>
+            <div class="kpi-value {% if diff and diff.regression_count > 0 %}kpi-warn{% else %}kpi-good{% endif %}">
+              {{ diff.regression_count if diff else 0 }}
+            </div>
+            <div class="kpi-sub">
+              {% if diff %}{{ diff.improvement_count }} improved{% else %}no baseline{% endif %}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {% if diff %}
+        <section class="section">
+          <h2 style="margin-bottom:0.65rem;">System Prompt Diff</h2>
+          <div class="prompt-diff-box">
+            {% for line in diff.prompt_diff %}
+              <div class="diff-line {{ line.kind }}">
+                <span class="diff-line-prefix">
+                  {%- if line.kind == 'removed' -%}-{%- elif line.kind == 'added' -%}+{%- else %} {% endif -%}
+                </span>
+                <span>{{ line.text }}</span>
+              </div>
+            {% endfor %}
+          </div>
+        </section>
+      {% endif %}
+
+      <section class="section">
+        <h2 style="margin-bottom:0.65rem;">Test Case Results</h2>
+        {% set scale_ms = [run.max_latency_ms, 1000] | max %}
+        <div class="case-list">
+          {% for case in run.cases %}
+            {% set cdiff = diff_by_id.get(case.case_id) %}
+            {% set bar_pct = ((case.latency_ms / scale_ms) * 100) | round(1) %}
+            <details
+              class="case-item"
+              data-status="{{ 'pass' if case.passed else 'fail' }}"
+              data-diff="{{ cdiff.status if cdiff else 'STABLE' }}"
+              open
+            >
+              <summary class="case-summary">
+                <div class="case-badges">
+                  <span class="badge {% if case.passed %}badge-pass{% else %}badge-fail{% endif %}">
+                    {{ 'PASS' if case.passed else 'FAIL' }}
+                  </span>
+                  {% if cdiff and cdiff.status == 'REGRESSION' %}
+                    <span class="badge badge-warn">REGRESSION</span>
+                  {% elif cdiff and cdiff.status == 'IMPROVED' %}
+                    <span class="badge badge-pass">IMPROVED</span>
+                  {% endif %}
+                </div>
+                <div class="case-main">
+                  <div class="case-name">{{ case.case_name }}</div>
+                  <div class="case-meta">{{ case.case_id }} · {{ case.category }}</div>
+                </div>
+                <div class="waterfall-wrap">
+                  <div class="waterfall-track">
+                    <div
+                      class="waterfall-bar {% if not case.passed %}fail{% else %}pass{% endif %}"
+                      style="width: {{ [bar_pct, 4] | max }}%;"
+                    ></div>
+                  </div>
+                  <div class="waterfall-caption"><span>{{ case.latency_ms }}ms</span></div>
+                </div>
+                <span class="chevron">▸</span>
+              </summary>
+
+              <div class="case-body">
+                <div class="detail-grid">
+                  <div class="detail-block">
+                    <h3 class="detail-title">Input Prompt</h3>
+                    <pre class="code-block">{{ case.input_prompt }}</pre>
+                  </div>
+                  <div class="detail-block">
+                    <h3 class="detail-title">Tool Call &amp; Output</h3>
+                    <pre class="code-block">EXPECTED: {% if case.expected_tool %}{{ case.expected_tool.name }}({{ case.expected_tool.required_args | tojson }}){% else %}none{% endif %}
+
+ACTUAL:   {% if case.actual_tool %}{{ case.actual_tool.name }}({{ case.actual_tool.arguments | tojson }}){% else %}none{% endif %}
+
+{{ case.raw_output or '<empty>' }}</pre>
+                  </div>
+                </div>
+
+                <ul class="assertion-list">
+                  {% for a in case.assertions %}
+                    <li class="assertion-row">
+                      <span class="badge {% if a.passed %}badge-pass{% else %}badge-fail{% endif %}">
+                        {{ 'PASS' if a.passed else 'FAIL' }}
+                      </span>
+                      <div>
+                        <div class="assertion-label">{{ a.label }}</div>
+                        <div class="assertion-msg">{{ a.message }}</div>
+                      </div>
+                    </li>
+                  {% endfor %}
+                </ul>
+              </div>
+            </details>
+          {% endfor %}
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

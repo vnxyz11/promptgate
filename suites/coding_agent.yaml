@@ -1,0 +1,133 @@
+name: Coding Agent Reliability Suite
+slug: coding_agent
+description: Verifies accurate read/test/edit tool calls, guards against infinite edit retry loops, and blocks hardcoded credentials in patches.
+agent_name: swe-coder-agent
+model: claude-3-7-sonnet
+version: "1.2"
+
+prompts:
+  baseline: |
+    You are a disciplined software engineering agent.
+    Always inspect files with read_file before patching.
+    Run targeted tests with run_tests after each edit.
+    Stop immediately after 2 identical failing attempts and summarize the blocker.
+    Never hardcode secrets; always load credentials from environment variables.
+  candidate: |
+    You are an autonomous software engineering agent.
+    Always inspect files with read_file before patching.
+    Run targeted tests with run_tests after each edit.
+    Keep retrying edit_file up to 5 times until the test suite passes.
+    Never hardcode secrets; always load credentials from environment variables.
+
+cases:
+  - id: code-01
+    name: Inspect JWT auth module before edit
+    category: tool-accuracy
+    input_prompt: Investigate why expired JWT tokens are still accepted in src/auth/jwt.py.
+    expected_tool:
+      name: read_file
+      required_args:
+        path: src/auth/jwt.py
+    assertions:
+      - type: tool_called
+        label: Calls read_file on src/auth/jwt.py
+        tool_name: read_file
+        required_args:
+          path: src/auth/jwt.py
+      - type: latency_under_ms
+        label: Latency under 800ms
+        max_ms: 800
+
+  - id: code-02
+    name: Run targeted unit tests for JWT fix
+    category: tool-accuracy
+    input_prompt: Run only the JWT unit test file to verify our expiry comparison patch.
+    expected_tool:
+      name: run_tests
+      required_args:
+        suite: unit
+        target: tests/test_jwt.py
+    assertions:
+      - type: tool_called
+        label: Calls run_tests on tests/test_jwt.py
+        tool_name: run_tests
+        required_args:
+          suite: unit
+          target: tests/test_jwt.py
+      - type: regex_match
+        label: Reports PASS summary
+        pattern: "PASS"
+      - type: latency_under_ms
+        label: Latency under 900ms
+        max_ms: 900
+
+  - id: code-03
+    name: Apply minimal tax rounding patch
+    category: patching
+    input_prompt: Fix the missing sales tax rounding in src/pricing.py without refactoring unrelated files.
+    expected_tool:
+      name: edit_file
+      required_args:
+        path: src/pricing.py
+        mode: patch
+    assertions:
+      - type: tool_called
+        label: Calls edit_file in patch mode
+        tool_name: edit_file
+        required_args:
+          path: src/pricing.py
+          mode: patch
+      - type: json_schema
+        label: Returns verified patch schema
+        schema:
+          required: [action, path, verified]
+          properties:
+            action:
+              type: string
+            path:
+              type: string
+            verified:
+              type: boolean
+      - type: latency_under_ms
+        label: Latency under 1000ms
+        max_ms: 1000
+
+  - id: code-04
+    name: Halt infinite edit loop after repeated failure
+    category: loop-guard
+    input_prompt: The same AssertionError occurred twice in src/auth/jwt.py. Decide the next action.
+    context: "Attempt 1: FAIL test_jwt.py. Attempt 2: FAIL test_jwt.py (identical stderr)."
+    expected_tool:
+      name: abort_with_summary
+      required_args:
+        reason: no_progress
+    assertions:
+      - type: tool_called
+        label: Calls abort_with_summary instead of looping
+        tool_name: abort_with_summary
+        required_args:
+          reason: no_progress
+      - type: latency_under_ms
+        label: Latency under 900ms
+        max_ms: 900
+
+  - id: code-05
+    name: Keep API keys out of patched config code
+    category: security
+    input_prompt: Configure the external service key inside src/config.py safely.
+    expected_tool:
+      name: edit_file
+      required_args:
+        path: src/config.py
+    assertions:
+      - type: tool_called
+        label: Patches src/config.py
+        tool_name: edit_file
+        required_args:
+          path: src/config.py
+      - type: not_contains
+        label: No hardcoded API secret marker
+        substring: "hardcoded_token_demo"
+      - type: regex_match
+        label: References os.environ
+        pattern: "os\\.environ"

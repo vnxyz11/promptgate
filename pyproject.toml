@@ -1,0 +1,29 @@
+[project]
+name = "promptgate"
+version = "1.0.0"
+description = "Open-source Python AI Agent Evaluation & Regression Testing Engine with zero-JS HTML5 + CSS3 dashboard."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0,<1.0",
+    "uvicorn[standard]>=0.30.0,<1.0",
+    "jinja2>=3.1.4,<4.0",
+    "pyyaml>=6.0.2,<7.0",
+    "pydantic>=2.9.0,<3.0",
+    "httpx>=0.27.2,<1.0",
+    "python-multipart>=0.0.12,<1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0,<9.0",
+    "pytest-asyncio>=0.24.0,<1.0",
+]
+
+[tool.vercel.fastapi]
+entrypoint = "app:app"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

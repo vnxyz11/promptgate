@@ -1,0 +1,27 @@
+# Python virtualenvs & bytecode
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Deployment & local env
+.vercel/
+.env
+.env.*
+
+# Generated evaluation reports
+report.html
+tmp_*.html
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+
+.vercel
