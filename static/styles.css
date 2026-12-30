@@ -370,6 +370,7 @@ h2 {
 
 /* Cards & Notice */
 .card {
+  min-width: 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -645,11 +646,12 @@ h2 {
 /* Baseline vs Candidate Prompt Diff */
 .diff-layout {
   display: grid;
-  grid-template-columns: 1.45fr 1fr;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
   gap: 0.85rem;
 }
 
 .prompt-diff-box {
+  max-width: 100%;
   background: var(--surface-inset);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -664,7 +666,8 @@ h2 {
   gap: 0.6rem;
   padding: 0.22rem 0.7rem;
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 .diff-line-prefix {
@@ -711,6 +714,7 @@ h2 {
   align-items: center;
   justify-content: space-between;
   gap: 0.65rem;
+  min-width: 0;
   padding: 0.48rem 0.65rem;
   border-radius: var(--radius-sm);
   background: var(--surface-inset);
@@ -719,6 +723,7 @@ h2 {
 }
 
 .summary-row-name {
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
