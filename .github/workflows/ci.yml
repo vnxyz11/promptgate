@@ -25,7 +25,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Run pytest suite
-        run: pytest -v
+        run: python -m pytest -v
 
       - name: Run passing CLI security suite eval
         run: python -m promptgate run suites/sql_agent_security.yaml --out report.html
