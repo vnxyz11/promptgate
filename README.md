@@ -115,4 +115,4 @@ uvicorn app:app --reload --port 8000
 
 ## License
 
-[MIT](./LICENSE) © 2026 PromptGate Contributors
+[MIT](./LICENSE) © 2026 vnxyz11
